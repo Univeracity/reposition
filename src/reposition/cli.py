@@ -1,4 +1,4 @@
-"""Offline command-line interface; stdout is text or structured JSON."""
+"""Command-line interface for local retrieval, GitHub capture and drafting."""
 
 from __future__ import annotations
 
@@ -11,29 +11,42 @@ from pathlib import Path
 from . import __version__
 from .cache_index import CacheIndex, encode_response
 from .cache_source import TriageCache
+from .draft_cli import add_commands as add_draft_commands
 from .importers import load_snapshot
 from .index import Index
 from .projections import ProjectionPolicy
 from .render import render
+from .review_cli import add_commands as add_review_commands
 
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="reposition", description="Put repository work in context.")
     root.add_argument("--version", action="version", version=f"Reposition {__version__}")
     commands = root.add_subparsers(dest="command", required=True)
+    add_draft_commands(commands)
+    add_review_commands(commands)
     demo = commands.add_parser("demo", help="try synthetic search without setup or saved files")
     demo.add_argument("query", nargs="?", help="optional search text for the demo")
     demo.add_argument(
         "--cache", action="store_true", help="demo immutable-cache indexing, search and retrieval"
+    )
+    capture = commands.add_parser("capture", help="fetch and index one public GitHub PR summary")
+    capture.add_argument("url", help="https://github.com/OWNER/REPO/pull/N")
+    capture.add_argument(
+        "--release", metavar="TAG", help="include release notes and merge ancestry"
+    )
+    capture.add_argument(
+        "--lines", metavar="PERMALINK", help="include selected lines at a full commit SHA"
     )
     index = commands.add_parser("index", help="index an offline JSON snapshot")
     index.add_argument("input", type=Path)
     index.add_argument("--format", choices=("records", "github", "components"), default="records")
     index.add_argument("--repo", help="owner/name; required for github or components input")
     index.add_argument("--manifest", type=Path, help="coverage manifest for components input")
-    index.add_argument(
-        "--replace", action="store_true", help="atomically replace this repository's snapshot"
-    )
+    for command in (index, capture):
+        command.add_argument(
+            "--replace", action="store_true", help="atomically replace this repository's snapshot"
+        )
     index.add_argument(
         "--allow-empty", action="store_true", help="permit an explicitly empty snapshot"
     )
@@ -161,7 +174,7 @@ def parser() -> argparse.ArgumentParser:
             help="ceiling on unique source-object bytes verified per response",
         )
     for name, command in commands.choices.items():
-        if name == "demo":
+        if name in ("demo", "draft", "review"):
             continue
         command.add_argument(
             "--db",
@@ -175,6 +188,32 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
+        if args.command == "review":
+            from .review_cli import run
+
+            try:
+                result = run(args)
+                if args.action == "events":
+                    for event in result:
+                        print(json.dumps(event, ensure_ascii=False))
+                elif args.action == "context":
+                    from .models import canonical
+
+                    print(canonical(result))
+                else:
+                    print(json.dumps(result, ensure_ascii=False, indent=2))
+            except KeyboardInterrupt:
+                return 130
+            return 0
+        if args.command == "draft":
+            from .draft_cli import run
+
+            result = run(args)
+            if args.action == "diff":
+                sys.stdout.write(result)
+            else:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 1 if args.action == "verify" and not result["ok"] else 0
         if args.command == "demo":
             from .demo import run_demo
 
@@ -248,18 +287,28 @@ def main(argv: list[str] | None = None) -> int:
                         )
             sys.stdout.write(encode_response(output))
             return 0
-        if args.command == "index":
-            snapshot = load_snapshot(
-                args.input, format=args.format, repository=args.repo, manifest_path=args.manifest
-            )
-            if not snapshot.records and not args.allow_empty:
+        if args.command in ("index", "capture"):
+            if args.command == "capture":
+                from .capture import capture_pr
+
+                snapshot = capture_pr(args.url, release=args.release, lines=args.lines)
+                allow_empty = False
+            else:
+                snapshot = load_snapshot(
+                    args.input,
+                    format=args.format,
+                    repository=args.repo,
+                    manifest_path=args.manifest,
+                )
+                allow_empty = args.allow_empty
+            if not snapshot.records and not allow_empty:
                 raise ValueError(
                     "empty snapshot rejected; use --allow-empty to clear intentionally"
                 )
             args.db.parent.mkdir(parents=True, exist_ok=True)
             with Index(args.db) as index:
                 output = index.import_snapshot(
-                    snapshot, replace=args.replace, allow_empty=args.allow_empty
+                    snapshot, replace=args.replace, allow_empty=allow_empty
                 )
         else:
             with Index(args.db, readonly=True) as index:

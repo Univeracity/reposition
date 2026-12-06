@@ -1,12 +1,14 @@
 ![Reposition — Put repository work in context.](docs/brand/reposition-readme-header.png)
 
-Reposition searches saved issues, pull requests, comments, and changed files,
-then brings cited evidence into your next review. Find related work, inspect
-references to prior fixes, and see what the cache does and does not cover.
+Search repository history locally, then use the evidence to review incoming
+GitHub issues and pull requests. Reposition can show which earlier PR touched
+the same file, whether a tagged release contains its merge commit, and which
+source lines support a reply. Reviewers can share a queue, revise a draft
+together, and publish it to GitHub when it's ready.
 
-This is an early local tool with a Python API and CLI. The default uses SQLite
-FTS5 and needs no model, server, credentials, or third-party Python package.
-Nothing is posted to GitHub, and nothing from a cache is executed.
+The CLI and Python API use SQLite FTS5. Offline search and drafting work
+without a model, server, GitHub credentials, or third-party Python packages.
+[Try the offline demo](#try-it) · [Use the GitHub integration](#github-integration)
 
 ## Try it
 
@@ -41,9 +43,59 @@ cd reposition
 On Windows, use `py reposition demo`; elsewhere, `python3 reposition demo` also
 works. Installed packages provide the same demo as `reposition demo`.
 
-Ready for your own data? See [using Reposition](docs/usage.md) for indexing,
-installation and filters, or the [immutable-cache workflow](docs/cache-integration.md)
-for triage-o-mator snapshots and corpora.
+## GitHub integration
+
+**Capture evidence.** Read a public PR through the GitHub REST API, then search
+its saved title and body offline. Try it on the PR that added CI failure logs:
+
+```sh
+./reposition capture https://github.com/Univeracity/reposition/pull/5
+./reposition search 'CI failure logs'
+```
+
+Add `--release TAG` to include the release notes and check whether the tagged
+history contains the PR's merge commit. Add `--lines PERMALINK` to capture
+the exact lines from a commit-pinned GitHub file link. [Capture details](docs/usage.md#capture-a-public-pull-request)
+
+**Manage incoming reviews.** Start with the past day of activity in a repository
+you review. Repeat the first command to pick up changes since the last poll.
+
+```sh
+./reposition review observe OWNER/REPO
+./reposition review queue OWNER/REPO
+./reposition review checkout OWNER/REPO --reviewer alex
+```
+
+Each checkout gives one reviewer a claim on an item. `review context` brings
+together the item, prior review notes, drafts and matching indexed evidence in
+a cited briefing with a byte or token budget. Finishing a review increments
+the item's review count. A peer handoff keeps it queued for the next reviewer.
+Agents can follow new commits, replies and optional CI changes through the
+`review events` JSONL feed. [Review queue and handoffs](docs/usage.md#manage-incoming-reviews)
+
+**Draft and publish.** Use the checkout ID from the preceding command to prepare
+an issue reply or PR review. The first command below returns the draft ID for
+the preview. Both commands work offline.
+
+```sh
+./reposition review draft CHECKOUT_ID --body "I reproduced this on the reported version."
+./reposition draft show DRAFT_ID --payload
+```
+
+| What you want to do on GitHub | What you can prepare locally |
+| --- | --- |
+| Open an issue or reply to one | Draft the title and body or a comment, inspect the outgoing request, and keep its publication receipt. |
+| Review a pull request | Write a summary and line-anchored comments, request changes, or approve a specific commit. |
+| Collaborate on a response | Inspect revision history and diffs, hand the draft to a peer, and record sign-off on the exact revision. |
+| Maintain an issue or PR | Stage an issue body edit, label or milestone changes, a close or reopen, or a merge using a chosen method. |
+
+`draft publish DRAFT_ID --revision N` sends the selected revision using your
+GitHub credentials and records the verified result. PR approvals and merges
+require a pinned head and passing CI. Merges also require a distinct peer's
+sign-off. Repository policies can require additional reviewers or named checks.
+Public repository intake works anonymously. For a private repository, use
+`review observe OWNER/REPO --auth`. [Drafting and authentication](docs/usage.md#draft-for-github) ·
+[Peer sign-off, policies and recovery](docs/peer-review.md)
 
 ## Evidence you can inspect
 
@@ -67,14 +119,15 @@ triage-o-mator's immutable evidence cache. They provide component-aware ranked
 fragments, exact snapshot/corpus selection, source verification and progressive
 reads across all nine snapshot components and separately saved CI failure-log
 segments (`ci_logs`). CI captures keep their raw segment ranges and exact check,
-run and attempt bindings; they do not establish complete job-log coverage. The complete JSON response has an enforceable
-UTF-8 byte budget. Derived indexes live beside the acquisition cache and have
-their own storage ceiling.
+run and attempt bindings. Coverage identifies which segments were captured.
+The complete JSON response has an enforceable UTF-8 byte budget. Derived
+indexes live beside the acquisition cache and have their own storage ceiling.
 
-See the [workflow and contracts](docs/cache-integration.md), including resource
-limits and the maintained triage-o-mator `bin/cache` bridge. This API
-keeps acquisition and approvals with the caller; real-cache and independent
-review evaluation remain the next qualification steps.
+The optional triage-o-mator `bin/cache` bridge keeps acquisition and approvals
+with the caller. In one Omarchy backlog trial, title searches returned 75 of 91
+known duplicate partners across 55 hand-checked groups, with a median warm
+query time of 318 ms. [Cache workflow and contracts](docs/cache-integration.md) ·
+[Trial method and limits](docs/real-backlog-trial.md)
 
 ## Optional comparisons and token budgets
 
@@ -111,9 +164,9 @@ with Index("repo.sqlite") as index:
     print(evidence.text)
 ```
 
-A TUI or agent can use `SearchResult` and `Evidence` without parsing CLI prose.
-Reposition is currently offline: acquisition, incremental updates, and review
-actions belong to the calling workflow.
+A TUI or agent can use `SearchResult` and `Evidence` directly. The Python
+retrieval API works offline. [Input formats](docs/input-formats.md) ·
+[Usage and filters](docs/usage.md)
 
 ## Develop
 
