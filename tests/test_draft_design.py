@@ -30,6 +30,8 @@ class DesignTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(tmp.name)
         self.path = Path(tmp.name) / "drafts.sqlite"
         env = patch.dict(os.environ, {"REPOSITION_STORE": str(self.path)})
         env.start()
