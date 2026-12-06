@@ -8,7 +8,7 @@ together, and publish it to GitHub when it's ready.
 
 The CLI and Python API use SQLite FTS5. Offline search and drafting work
 without a model, server, GitHub credentials, or third-party Python packages.
-[Try the offline demo](#try-it) · [Use the GitHub integration](#github-integration)
+[Project website](https://univeracity.com/reposition/) · [Try the offline demo](#try-it) · [Use the GitHub integration](#github-integration)
 
 ## Try it
 
@@ -193,3 +193,10 @@ licensed, with the adapted Vyral query policy under Apache-2.0 and the adapted
 triage-o-mator evidence validator under MIT as described in
 [NOTICE](NOTICE). This project is separate from the GitHub-to-Notion CLI also
 called Reposition.
+
+---
+
+<p align="center">
+  A <a href="https://univeracity.com">Univeracity</a> project ·
+  <a href="https://univeracity.com/reposition/">univeracity.com/reposition</a>
+</p>
